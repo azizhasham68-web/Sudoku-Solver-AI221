@@ -1,4 +1,4 @@
-from . import Board, solve_backtracking
+from . import Board, solve_backtracking, solve_csp
 
 EXAMPLE = [
     [5,3,0,0,7,0,0,0,0], [6,0,0,1,9,5,0,0,0], [0,9,8,0,0,0,0,6,0],
@@ -10,7 +10,7 @@ EXAMPLE = [
 def main():
     board = Board(EXAMPLE)
     print(board)
-    for solve in (solve_backtracking,):
+    for solve in (solve_backtracking, solve_csp,):
         result = solve(board, trace=False)
         print(result.solver, result.status)
         print(result.board)
