@@ -1,6 +1,3 @@
-# Sudoku Showdown · v02
-
-Reconstructed demonstration milestone 2 of 9, assembled with AI assistance from the existing project. This sequence illustrates features and does not establish original development history.
 
 ## Solve the example with plain backtracking
 
