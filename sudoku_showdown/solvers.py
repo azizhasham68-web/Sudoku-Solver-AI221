@@ -129,3 +129,49 @@ def solve_csp(board: Board, *, trace: bool = True, trace_limit: int | None = Non
 
     status = 'solved' if search(0) else 'unsolvable'
     return run.finish(status, start, domains)
+
+
+def _deduction(domains, units, values, n):
+    """Return one productive inference: (rule, assignments, removals)."""
+    for i in sorted(domains):
+        if len(domains[i]) == 1:
+            return 'Naked single', [(i, next(iter(domains[i])))], []
+    for unit in units:
+        for value in range(1, n+1):
+            places = [i for i in unit if i in domains and value in domains[i]]
+            if len(places) == 1:
+                return 'Hidden single', [(places[0], value)], []
+    return None
+
+
+def solve_logic(board: Board, *, trace: bool = True, trace_limit: int | None = None) -> SolveResult:
+    """Sound, incomplete rule agent. Never guesses or falls back to search."""
+    start = perf_counter()
+    run = _Run(board, 'logic', trace, trace_limit)
+    domains = board.candidates()
+    while domains:
+        # Detect empty domains and a missing digit with no legal location in a unit.
+        contradiction = any(not d for d in domains.values())
+        for unit in run.units:
+            present = {run.values[i] for i in unit}
+            for value in range(1, run.n+1):
+                if value not in present and not any(value in domains.get(i, ()) for i in unit):
+                    contradiction = True
+        if contradiction:
+            return run.finish('unsolvable', start, domains)
+        deduction = _deduction(domains, run.units, run.values, run.n)
+        if deduction is None:
+            return run.finish('stuck', start, domains)
+        reason, assignments, removals = deduction
+        run.metrics.rule_applications += 1
+        for i, value in assignments:
+            run.values[i] = value
+            del domains[i]
+            run.emit('assign', i, value, reason)
+            removals.extend((j, value) for j in run.peers[i]
+                            if j in domains and value in domains[j])
+        for i, value in removals:
+            domains[i].remove(value)
+            run.metrics.eliminations += 1
+            run.emit('eliminate', i, value, reason)
+    return run.finish('solved', start, domains)
