@@ -1,8 +1,8 @@
 import unittest
-from sudoku_showdown import Board, solve_backtracking
+from sudoku_showdown import Board, solve_backtracking, solve_csp
 from sudoku_showdown.__main__ import EXAMPLE
 
-SOLVERS = (solve_backtracking,)
+SOLVERS = (solve_backtracking, solve_csp,)
 
 
 def complete(n):

@@ -91,3 +91,41 @@ def solve_backtracking(board: Board, *, trace: bool = True, trace_limit: int | N
 
     status = 'solved' if search(0) else 'unsolvable'
     return run.finish(status, start)
+
+
+def solve_csp(board: Board, *, trace: bool = True, trace_limit: int | None = None) -> SolveResult:
+    """MRV, dynamic degree tie-break, ascending values, and forward checking."""
+    start = perf_counter()
+    run = _Run(board, 'csp', trace, trace_limit)
+    domains = board.candidates()
+
+    def search(depth):
+        run.metrics.max_depth = max(run.metrics.max_depth, depth)
+        if not domains:
+            return True
+        i = min(domains, key=lambda k: (len(domains[k]),
+                -sum(j in domains for j in run.peers[k]), k))
+        choices = domains.pop(i)
+        for value in sorted(choices):
+            run.metrics.nodes += 1
+            run.metrics.max_depth = max(run.metrics.max_depth, depth+1)
+            run.values[i] = value
+            run.emit('assign', i, value, 'MRV / degree; forward checking', depth+1)
+            changed = []
+            for j in run.peers[i]:
+                if j in domains and value in domains[j]:
+                    domains[j].remove(value)
+                    changed.append(j)
+            run.metrics.eliminations += len(changed)
+            if all(domains[j] for j in domains) and search(depth+1):
+                return True
+            for j in changed:
+                domains[j].add(value)
+            run.values[i] = 0
+            run.metrics.backtracks += 1
+            run.emit('unassign', i, value, 'Failed branch; restore peer domains', depth+1)
+        domains[i] = choices
+        return False
+
+    status = 'solved' if search(0) else 'unsolvable'
+    return run.finish(status, start, domains)
