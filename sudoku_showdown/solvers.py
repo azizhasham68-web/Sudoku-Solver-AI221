@@ -141,6 +141,19 @@ def _deduction(domains, units, values, n):
             places = [i for i in unit if i in domains and value in domains[i]]
             if len(places) == 1:
                 return 'Hidden single', [(places[0], value)], []
+    for unit in units:
+        pairs = {}
+        for i in unit:
+            if i in domains and len(domains[i]) == 2:
+                pairs.setdefault(tuple(sorted(domains[i])), []).append(i)
+        for pair, cells in pairs.items():
+            if len(cells) != 2:
+                continue
+            removals = [(i, v) for i in unit if i in domains and i not in cells
+                        for v in pair if v in domains[i]]
+            if removals:
+                coords = ', '.join(f'r{i//n+1}c{i%n+1}' for i in cells)
+                return f'Naked pair {pair} at {coords}', [], removals
     return None
 
 
