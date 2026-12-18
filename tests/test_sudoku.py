@@ -1,9 +1,11 @@
+import itertools
+import random
 import unittest
 from sudoku_showdown import Board, solve_backtracking, solve_csp, solve_logic
 from sudoku_showdown.__main__ import EXAMPLE
 from sudoku_showdown.solvers import _deduction
 
-SOLVERS = (solve_backtracking, solve_csp, solve_logic,)
+SOLVERS = (solve_backtracking, solve_csp, solve_logic)
 
 
 def complete(n):
@@ -113,6 +115,53 @@ class SudokuTests(unittest.TestCase):
         self.assertTrue(rule[0].startswith('Naked pair'))
         self.assertEqual(rule[2], [(2,1),(2,2)])
         self.assertIsNone(_deduction({i:{1,2} for i in range(3)}, ((0,1,2),), [0]*3, 2))
+
+    def test_against_exhaustive_four_by_four_oracle(self):
+        # Independent oracle: enumerate every valid 4x4 completion (288 grids).
+        solutions = []
+        for rows in itertools.product(itertools.permutations(range(1,5)), repeat=4):
+            if any(len({rows[r][c] for r in range(4)}) != 4 for c in range(4)):
+                continue
+            if any(len({rows[r+dr][c+dc] for dr in range(2) for dc in range(2)}) != 4
+                   for r in (0,2) for c in (0,2)):
+                continue
+            solutions.append(tuple(v for row in rows for v in row))
+        self.assertEqual(len(solutions), 288)
+        rng = random.Random(42)
+        unsatisfiable = 0
+        for _ in range(120):
+            grid = [[0]*4 for _ in range(4)]
+            for i in rng.sample(range(16), rng.randint(3, 10)):
+                for value in rng.sample(range(1,5), 4):
+                    grid[i//4][i%4] = value
+                    try:
+                        Board(grid)
+                        break
+                    except ValueError:
+                        grid[i//4][i%4] = 0
+            board = Board(grid)
+            compatible = [s for s in solutions if all(not v or s[i] == v for i,v in enumerate(board.values))]
+            unsatisfiable += not bool(compatible)
+            for solve in SOLVERS[:2]:
+                result = solve(board, trace=False)
+                self.assertEqual(result.status, 'solved' if compatible else 'unsolvable')
+                if compatible:
+                    self.assertIn(result.board.values, compatible)
+                else:
+                    self.assertEqual(result.board, board)
+                self.assertEqual(result.steps, [])
+            result = solve_logic(board)
+            if compatible:
+                self.assertNotEqual(result.status, 'unsolvable')
+                for solution in compatible:
+                    for i, value in enumerate(result.board.values):
+                        if value:
+                            self.assertEqual(value, solution[i])
+                    for (r,c), candidates in result.candidates.items():
+                        self.assertIn(solution[r*4+c], candidates)
+            elif result.status == 'solved':
+                self.fail('Logic reported a solution for an unsatisfiable puzzle')
+        self.assertGreater(unsatisfiable, 0)
 
 
 if __name__ == '__main__':
