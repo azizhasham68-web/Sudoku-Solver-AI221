@@ -1,0 +1,24 @@
+SUDOKU SHOWDOWN — YOUR PROJECT FILES
+
+1. Extract the entire ZIP into a folder on your computer.
+2. Install Python 3.10 or newer with Tkinter support if you do not have it.
+   Standard Python installers for Windows include Tkinter.
+3. On Windows, double-click Start_Sudoku.pyw if Python file associations are set up.
+   For other systems or troubleshooting, see README.md.
+4. Keep the sudoku_showdown folder beside Start_Sudoku.pyw.
+   The launcher needs the other files; do not copy it by itself.
+
+SOURCE CODE
+sudoku_showdown/model.py       Board representation and validation
+sudoku_showdown/solvers.py     Backtracking, CSP and logic solvers
+sudoku_showdown/gui.py         Tkinter graphical interface
+sudoku_showdown/__main__.py    Command-line demonstration
+
+Also included: automated tests, README, and project configuration.
+No third-party Python packages are required. The app runs offline locally.
+
+CURRENT STAGE
+The three solvers and GUI are implemented. The full 50+ puzzle evaluation,
+licensed dataset selection, peak-memory experiments, cross-device runs and
+final report from the proposal are not yet completed. This ZIP contains the
+current implementation, not a claim that all proposal deliverables are finished.

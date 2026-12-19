@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{0b1c6349-e362-4ee0-8fdc-30375e716c67}</ProjectGuid>
+    <ProjectHome />
+    <StartupFile>Start_Sudoku.pyw</StartupFile>
+    <SearchPath />
+    <WorkingDirectory>.</WorkingDirectory>
+    <OutputPath>.</OutputPath>
+    <ProjectTypeGuids>{888888a0-9f3d-457c-b088-3a5042f75d52}</ProjectTypeGuids>
+    <LaunchProvider>Standard Python launcher</LaunchProvider>
+    <InterpreterId />
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'" />
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'" />
+  <PropertyGroup>
+    <VisualStudioVersion Condition=" '$(VisualStudioVersion)' == '' ">10.0</VisualStudioVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Start_Sudoku.pyw" />
+    <Compile Include="sudoku_showdown\gui.py" />
+    <Compile Include="sudoku_showdown\model.py" />
+    <Compile Include="sudoku_showdown\solvers.py" />
+    <Compile Include="sudoku_showdown\__init__.py" />
+    <Compile Include="sudoku_showdown\__main__.py" />
+    <Compile Include="tests\test_gui_state.py" />
+    <Compile Include="tests\test_sudoku.py" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="START_HERE.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="sudoku_showdown" />
+    <Folder Include="tests" />
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
+</Project>
