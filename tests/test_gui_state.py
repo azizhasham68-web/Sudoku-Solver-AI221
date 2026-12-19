@@ -21,6 +21,41 @@ class GuiStateTests(unittest.TestCase):
             setattr(app, name, Mock())
         return app
 
+    def test_replay_reaches_both_final_boards(self):
+        app = self.app()
+        app.step_once()
+        self.assertEqual(app.positions, {'search':1,'logic':1})
+        while not app.exhausted():
+            app.advance()
+        for key, result in app.results.items():
+            self.assertEqual(tuple(app.replay_values[key]), result.board.values)
+
+    def test_stop_preserves_completed_result_and_allows_replay(self):
+        app = self.app()
+        del app.results['search']
+        app.positions = {}
+        process, output = Mock(), Mock()
+        app.jobs = {'search':(process,output,0)}
+        app.stop()
+        process.terminate.assert_called_once()
+        output.close.assert_called_once()
+        self.assertFalse(app.jobs)
+        app.step_once()
+        self.assertEqual(app.positions['logic'],1)
+
+    def test_edit_invalidates_results_and_cancels_animation(self):
+        app = self.app()
+        app.n = 9
+        app.method = Mock()
+        app.method.get.return_value = 'CSP search'
+        for panel in app.panels.values():
+            panel['title'] = Mock()
+        app.timer = 'timer-id'
+        app.invalidate()
+        self.assertEqual(app.results,{})
+        app.root.after_cancel.assert_called_once_with('timer-id')
+        app.replay_button.configure.assert_called_with(state='disabled')
+
     def test_all_presets_validate(self):
         for name, grid in PRESETS.items():
             with self.subTest(preset=name):
