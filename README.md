@@ -1,7 +1,4 @@
-# Sudoku Showdown · v09
-
-Reconstructed demonstration milestone 9 of 9, assembled with AI assistance from the existing project. This sequence illustrates features and does not establish original development history.
-
+# Sudoku Showdown 
 ## Animate automatically and support Pause, Resume, Stop and Show final results
 
 Choose plain backtracking, compare, stop during playback, resume and skip to the final boards.
