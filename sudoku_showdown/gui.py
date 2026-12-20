@@ -107,6 +107,8 @@ class SudokuApp:
         self.positions = {}
         self.replay_values = {}
         self.playing = False
+        self.viewing_final = False
+        self.final_requested = False
         self.timer = None
         self.poll_timer = None
         self.context = mp.get_context('spawn')
@@ -185,31 +187,41 @@ class SudokuApp:
                                     metrics=metrics, explanation=explanation)
         bottom = ttk.Frame(self.root, padding=(24,12,24,8))
         bottom.pack(fill='x')
-        self.replay_button = ttk.Button(bottom, text='Replay / Pause', command=self.toggle_play)
+        self.replay_button = ttk.Button(bottom, text='Replay', command=self.toggle_play)
         self.replay_button.pack(side='left')
         self.step_button = ttk.Button(bottom, text='One step', command=self.step_once)
         self.step_button.pack(side='left', padx=7)
-        self.final_button = ttk.Button(bottom, text='Show results', command=self.show_results)
+        self.final_button = ttk.Button(bottom, text='Show final results', command=self.show_results)
         self.final_button.pack(side='left')
         ttk.Label(bottom, text='Replay speed').pack(side='left', padx=(20,6))
         self.speed = tk.DoubleVar(value=12)
         ttk.Scale(bottom, from_=1, to=60, variable=self.speed, length=120).pack(side='left')
-        self.stop_button = ttk.Button(bottom, text='Stop solving', command=self.stop)
+        self.stop_button = ttk.Button(bottom, text='Stop', command=self.stop)
         self.stop_button.pack(side='right')
         self.message = tk.StringVar(value='')
         ttk.Label(self.root, textvariable=self.message, foreground=MUTED,
                   padding=(24,0,24,14), wraplength=1100).pack(fill='x')
-        self.replay_controls(False)
+        self.update_controls()
 
-    def replay_controls(self, enabled):
-        for button in (self.replay_button, self.step_button, self.final_button):
-            button.configure(state='normal' if enabled else 'disabled')
+    def update_controls(self):
+        busy = bool(self.jobs)
+        can_replay = not busy and any(result.steps for result in self.results.values())
+        label = 'Pause' if self.playing else (
+            'Resume' if can_replay and not self.viewing_final and not self.exhausted()
+            else 'Replay')
+        self.replay_button.configure(text=label, state='normal' if can_replay else 'disabled')
+        self.step_button.configure(state='normal' if can_replay else 'disabled')
+        can_show = (busy and not self.final_requested) or (bool(self.results) and not self.viewing_final)
+        self.final_button.configure(state='normal' if can_show else 'disabled')
+        self.stop_button.configure(state='normal' if busy or self.playing else 'disabled')
+        self.compare_button.configure(state='disabled' if busy else 'normal')
 
     def pause(self):
         self.playing = False
         if self.timer:
             self.root.after_cancel(self.timer)
             self.timer = None
+        self.update_controls()
 
     def stop(self):
         had_jobs = bool(self.jobs)
@@ -221,14 +233,16 @@ class SudokuApp:
             self.dispose(process, output)
             self.panels[key]['status'].set('Stopped — no conclusion')
         self.jobs.clear()
+        self.final_requested = False
         if had_jobs:
-            self.positions = {key: len(result.steps) for key, result in self.results.items()}
-            for key in self.results:
-                self.render_result(key)
-        self.compare_button.configure(state='normal')
-        self.stop_button.configure(state='disabled')
-        self.replay_controls(bool(self.results))
-        self.message.set('Stopped. Edit the puzzle or compare again.')
+            self.restart_replay()
+            self.message.set('Calculation stopped. Completed results are kept; Resume animates them, or choose Show final results.' if self.results
+                             else 'Calculation stopped. No completed results are available. Click Compare solvers to try again.')
+        elif self.results and not self.exhausted() and not self.viewing_final:
+            self.message.set('Animation stopped. Resume continues from this step; Show final results skips to the outcome.')
+        else:
+            self.message.set('Stopped. Edit the puzzle or compare again.')
+        self.update_controls()
 
     @staticmethod
     def dispose(process, output):
@@ -240,7 +254,10 @@ class SudokuApp:
     def invalidate(self, *args):
         self.stop()
         self.results.clear()
-        self.replay_controls(False)
+        self.positions.clear()
+        self.replay_values.clear()
+        self.viewing_final = self.final_requested = False
+        self.update_controls()
         for key, panel in self.panels.items():
             panel['status'].set('Ready')
             panel['metrics'].set('')
@@ -300,14 +317,15 @@ class SudokuApp:
     def compare(self):
         self.stop()
         self.results.clear()
-        self.replay_controls(False)
+        self.positions.clear()
+        self.replay_values.clear()
+        self.viewing_final = self.final_requested = False
+        self.update_controls()
         try:
             self.input_board = self.read_board()
         except ValueError as error:
             self.message.set(f'Check your puzzle: {error}')
             return
-        self.compare_button.configure(state='disabled')
-        self.stop_button.configure(state='normal')
         for key, name in [('search', self.method.get()), ('logic', 'Logic agent')]:
             panel = self.panels[key]
             panel['view'].show(self.input_board)
@@ -318,11 +336,14 @@ class SudokuApp:
             process = self.context.Process(target=solve_worker, args=(output, name, self.input_board.grid), daemon=True)
             process.start()
             self.jobs[key] = (process, output, time.monotonic())
-        self.message.set('Solving in the background. Each solver has a 15-second limit; Stop solving cancels immediately.')
+        self.update_controls()
+        self.message.set('Calculating; animation starts automatically afterward. Show final results skips animation when ready. Stop cancels calculation.')
         self.poll_timer = self.root.after(50, self.poll)
 
     def poll(self):
         self.poll_timer = None
+        if not self.jobs:
+            return
         for key, (process, output, started) in list(self.jobs.items()):
             try:
                 kind, value = output.get_nowait()
@@ -342,7 +363,11 @@ class SudokuApp:
                     continue
             if kind == 'ok':
                 self.results[key] = value
-                self.render_result(key)
+                if self.final_requested:
+                    self.render_result(key)
+                else:
+                    self.panels[key]['status'].set('Ready to animate')
+                    self.panels[key]['explanation'].set('Waiting for the other solver before animation.')
             else:
                 self.panels[key]['status'].set('Error')
                 self.panels[key]['explanation'].set(value)
@@ -350,29 +375,56 @@ class SudokuApp:
             del self.jobs[key]
         if self.jobs:
             self.poll_timer = self.root.after(50, self.poll)
+            self.update_controls()
+        elif self.results:
+            if self.final_requested:
+                self.show_results()
+            else:
+                self.restart_replay()
+                if self.exhausted():
+                    self.show_results()
+                else:
+                    self.toggle_play()
         else:
-            self.compare_button.configure(state='normal')
-            self.stop_button.configure(state='disabled')
-            self.replay_controls(bool(self.results))
-            self.positions = {key: len(result.steps) for key, result in self.results.items()}
-            self.message.set('Comparison finished. Replay shows recorded steps; One step advances each solver once. Times include trace capture, not animation.')
+            self.update_controls()
+            self.message.set('No results are available. Check each solver status, then edit the puzzle or compare again.')
 
     def render_result(self, key):
         result, panel = self.results[key], self.panels[key]
         panel['view'].show(self.input_board, result.board.values)
         panel['status'].set({'solved':'Solved', 'stuck':'Stuck — more rules or search needed',
                              'unsolvable':'No solution'}[result.status])
+        self.render_metrics(key)
+        note = {
+            'solved': 'Final solution. Replay shows the recorded solving steps.',
+            'stuck': 'Final partial board. These logic rules cannot make further progress.',
+            'unsolvable': 'The entered clues cannot all be satisfied. Edit the clues or reset the puzzle.',
+        }[result.status]
+        if not result.steps:
+            note += ' No solving steps were needed or recorded.'
+        elif result.trace_truncated:
+            note += ' Replay contains only the first 20,000 events.'
+        panel['explanation'].set(note)
+
+    def render_metrics(self, key):
+        result, panel = self.results[key], self.panels[key]
         m = result.metrics
         detail = f'{m.nodes:,} assignments · {m.backtracks:,} backtracks' if key=='search' else f'{m.rule_applications:,} rule applications · {m.eliminations:,} removals'
         panel['metrics'].set(f'{m.elapsed_seconds*1000:.2f} ms\n{detail}')
-        note = 'Replay limited to the first 20,000 events. Show results displays the final board.' if result.trace_truncated else 'Replay the steps to see how this result was reached.'
-        panel['explanation'].set(note)
 
     def restart_replay(self):
+        self.viewing_final = False
         self.positions = {key:0 for key in self.results}
         self.replay_values = {key:list(self.input_board.values) for key in self.results}
         for key in self.results:
-            self.panels[key]['view'].show(self.input_board)
+            result, panel = self.results[key], self.panels[key]
+            self.render_metrics(key)
+            if result.steps:
+                panel['view'].show(self.input_board)
+                panel['status'].set(f'Animation · 0 / {len(result.steps):,}')
+                panel['explanation'].set('Recorded solving steps. Show final results skips the animation.')
+            else:
+                self.render_result(key)
 
     def exhausted(self):
         return all(self.positions.get(key,0) >= len(result.steps) for key,result in self.results.items())
@@ -391,27 +443,50 @@ class SudokuApp:
             self.positions[key] += 1
             panel = self.panels[key]
             panel['view'].show(self.input_board, self.replay_values[key], i)
-            panel['status'].set(f'Replay · {pos+1:,} / {len(result.steps):,}')
+            panel['status'].set(f'Animation · {pos+1:,} / {len(result.steps):,}')
             verb = {'assign':'Place', 'unassign':'Undo', 'eliminate':'Remove candidate'}[step.kind]
             panel['explanation'].set(f'{verb} {step.value} at row {step.row+1}, column {step.column+1}. {step.reason}')
             if self.positions[key] == len(result.steps):
-                panel['status'].set('Replay limit reached' if result.trace_truncated else f'Replay complete · {result.status}')
+                if result.trace_truncated:
+                    panel['status'].set('Animation limit reached')
+                    panel['explanation'].set('The recording is incomplete. Show final results displays the actual outcome.')
+                else:
+                    self.render_result(key)
+
+    def finish_replay(self):
+        self.pause()
+        if any(result.trace_truncated for result in self.results.values()):
+            self.message.set('Animation limit reached. Click Show final results to see the actual outcome.')
+        else:
+            self.show_results()
 
     def step_once(self):
-        self.pause()
-        if not self.results:
+        if self.jobs:
             return
-        if self.exhausted():
+        self.pause()
+        if not any(result.steps for result in self.results.values()):
+            return
+        if self.viewing_final or self.exhausted():
             self.restart_replay()
         self.advance()
+        if self.exhausted():
+            self.finish_replay()
+        else:
+            self.update_controls()
+            self.message.set('Animation paused after one step. Resume continues; Show final results skips to the outcome.')
 
     def toggle_play(self):
+        if self.jobs:
+            return
         if self.playing:
             self.pause()
-        elif self.results:
-            if self.exhausted():
+            self.message.set('Animation paused. Resume continues; Show final results skips to the outcome.')
+        elif any(result.steps for result in self.results.values()):
+            if self.viewing_final or self.exhausted():
                 self.restart_replay()
             self.playing = True
+            self.update_controls()
+            self.message.set('Animating recorded steps. Pause or Stop freezes the animation; Show final results skips to the outcome. Timings exclude animation.')
             self.tick()
 
     def tick(self):
@@ -420,15 +495,23 @@ class SudokuApp:
             return
         self.advance()
         if self.exhausted():
-            self.playing = False
+            self.finish_replay()
         else:
             self.timer = self.root.after(max(16, int(1000/self.speed.get())), self.tick)
 
     def show_results(self):
         self.pause()
+        if not self.results and not self.jobs:
+            self.message.set('Click Compare solvers first to calculate results.')
+            return
+        self.final_requested = bool(self.jobs)
+        self.viewing_final = True
         for key in self.results:
             self.render_result(key)
         self.positions = {key:len(result.steps) for key,result in self.results.items()}
+        self.update_controls()
+        self.message.set('Waiting for remaining calculations; final results will appear without animation.' if self.jobs
+                         else 'Final results shown. Replay starts the animation again; Compare solvers runs a new comparison.')
 
     def close(self):
         self.stop()
